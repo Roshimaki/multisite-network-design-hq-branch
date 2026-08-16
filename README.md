@@ -13,9 +13,9 @@ A two-site enterprise network built in Cisco Packet Tracer, designed and documen
 - [Services: DHCP, DNS, NTP, Syslog, SNMP](#services-dhcp-dns-ntp-syslog-snmp)
 - [Security: SSH, ACLs](#security-ssh-acls)
 - [NAT: Static & PAT](#nat-static--pat)
-- [Verification Output](#verification-output)
 - [Scope Decisions](#scope-decisions)
 - [Troubleshooting & Lessons Learned](#troubleshooting--lessons-learned)
+- [Verification Output](#verification-output)
 - [Device & Port Reference](#device--port-reference)
 
 ---
@@ -57,12 +57,12 @@ graph TB
     end
 
     subgraph BR["Branch Site"]
-        BR-R2["BR-R2<br/>Router-on-a-Stick"]
+        BranchRouter["BR-R2<br/>Router-on-a-Stick"]
         AccB["BRCH-ACC-SW1<br/>VLAN 10, 30"]
-        BR-R2 --> AccB
+        BranchRouter --> AccB
     end
 
-    Internet <-->|Serial WAN<br/>OSPF Area 0| BR-R2
+    Internet <-->|Serial WAN<br/>OSPF Area 0| BranchRouter
 ```
 
 **Physical devices:** 2 core switches (multilayer, HSRP pair), 2 HQ access switches, 1 branch access switch, 1 HQ edge router (HQ-R1), 1 branch router (BR-R2), 1 services server, ~13 end devices (PCs) distributed across VLANs.
@@ -180,6 +180,8 @@ Management-tier devices (network-engineer workstations, admin PCs) are **statica
 
 A shared local credential was used across devices for lab scope. In production this would be replaced by centralized AAA (TACACS+/RADIUS), so each admin authenticates with individual, centrally-managed credentials rather than one password living on seven devices.
 
+On the access-layer switches, `username admin privilege 15 secret ...` was accepted by the CLI (`?` confirmed `privilege` as a valid keyword) but did not persist in the running-config — a Packet Tracer IOS-version quirk (confirmed on IOS 15.0), not a syntax error. Worked around by applying `privilege level 15` directly on the VTY lines instead, which achieves the same functional result (SSH login lands directly in privileged EXEC) and is itself a legitimate, standard IOS technique — not merely a workaround for the simulator's limitation.
+
 Since access switches are Layer 2-only, each was given a management-purpose VLAN 10 SVI (with `ip default-gateway`, since they have no routing table) purely so they have an address to be reached and administered on.
 
 **ACLs (extended)** are applied at every point where a Layer-3 routing decision is made — the core switch VLAN SVIs, HQ-R1, and BR-R2 — never on Layer-2-only access switches, since there's no routing decision there for an ACL to filter. Extended ACLs (not standard) were required throughout, since the design needed to permit specific *services* (e.g., DNS) between VLANs while denying everything else — a distinction only extended ACLs can express.
@@ -236,6 +238,7 @@ A selection of real issues hit and resolved during the build — included becaus
   permit ospf host 10.10.99.2 any
   ```
   A good reminder that a security ACL and a routing protocol can conflict in a way that looks like a DHCP or connectivity bug on the surface, when the real cause is one layer down.
+- **Per-user SSH privilege level silently not persisting on access switches:** `username admin privilege 15 secret ...` showed no error and `privilege` was confirmed as a valid keyword via `username admin ?`, yet `show running-config` repeatedly showed the account without the privilege level applied — even after retyping the command cleanly and trying a password without special characters. Rather than keep fighting a likely platform-specific IOS bug, the same outcome was achieved by setting `privilege level 15` on the VTY lines instead, which persisted correctly and produces the same login behavior. A reminder that a command accepting valid syntax doesn't guarantee it takes effect — verifying with `show running-config` (or here, actual login behavior) after every change is what caught this.
 
 ---
 
